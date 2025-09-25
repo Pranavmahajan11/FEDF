@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simple Weather App</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#45aaf2;--muted:#94a3b8;--glass: rgba(255,255,255,0.03)}
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{background:linear-gradient(180deg,#07101a 0%, #0b1b2a 100%);color:#e6eef6;display:flex;align-items:center;justify-content:center;padding:24px}
+    .card{width:100%;max-width:520px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;padding:24px;box-shadow:0 8px 30px rgba(2,6,23,0.6)}
+    h1{margin:0 0 16px;font-size:20px}
+    .search{display:flex;gap:8px;margin-bottom:18px}
+    input[type="search"]{flex:1;padding:10px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:var(--glass);color:inherit;font-size:15px}
+    button{padding:10px 14px;border-radius:8px;border:0;background:var(--accent);color:#04202b;font-weight:600;cursor:pointer}
+    .info{display:grid;grid-template-columns:80px 1fr;gap:12px;align-items:center}
+    .weather-icon img{width:80px;height:80px}
+    .metrics{display:flex;flex-direction:column;gap:6px}
+    .big{font-size:28px;font-weight:700}
+    .small{color:var(--muted);font-size:13px}
+    .extra{margin-top:12px;display:flex;gap:12px;flex-wrap:wrap}
+    .pill{background:rgba(255,255,255,0.03);padding:8px 10px;border-radius:999px;font-size:13px;color:var(--muted)}
+    .muted{color:var(--muted);font-size:14px;margin-top:8px}
+    .center{display:flex;align-items:center;justify-content:center}
+    .geol{background:transparent;border:1px solid rgba(255,255,255,0.06);color:inherit;padding:8px 10px;border-radius:8px;cursor:pointer}
+    footer{margin-top:14px;font-size:12px;color:var(--muted);text-align:center}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>Weather App</h1>
+    <div class="search">
+      <input id="cityInput" type="search" placeholder="Enter city name (e.g. Hyderabad)" aria-label="City name" />
+      <button id="searchBtn">Search</button>
+      <button id="geoBtn" class="geol">Use my location</button>
+    </div>
+
+    <div id="result" aria-live="polite">
+      <p class="muted">Type a city and press <strong>Search</strong> (or press Enter).</p>
+    </div>
+
+    <footer>Data from OpenWeatherMap · Units: Celsius</footer>
+  </main>
+
+  <script>
+    // --- CONFIG: using your OpenWeather API key ---
+    const API_KEY = 'bd5e378503939ddaee76f12ad7a97608';
+
+    const $city = document.getElementById('cityInput');
+    const $btn = document.getElementById('searchBtn');
+    const $geo = document.getElementById('geoBtn');
+    const $result = document.getElementById('result');
+
+    function showLoading() {
+      $result.innerHTML = '<div class="center">Loading...</div>';
+    }
+
+    function showError(msg){
+      $result.innerHTML = `<p class="muted">Error: ${msg}</p>`;
+    }
+
+    function renderWeather(data){
+      const name = data.name + (data.sys && data.sys.country ? (', ' + data.sys.country) : '');
+      const temp = Math.round(data.main.temp);
+      const feels = Math.round(data.main.feels_like);
+      const desc = data.weather && data.weather[0] ? data.weather[0].description : '';
+      const icon = data.weather && data.weather[0] ? data.weather[0].icon : null;
+      const humidity = data.main.humidity;
+      const wind = data.wind.speed;
+
+      const iconUrl = icon ? `https://openweathermap.org/img/wn/${icon}@2x.png` : '';
+
+      $result.innerHTML = `
+        <div class="info">
+          <div class="weather-icon">${iconUrl ? `<img src="${iconUrl}" alt="${desc}"/>` : ''}</div>
+          <div class="metrics">
+            <div class="big">${temp}°C <span class="small">— ${desc}</span></div>
+            <div class="small">${name}</div>
+            <div class="extra">
+              <div class="pill">Feels like: ${feels}°C</div>
+              <div class="pill">Humidity: ${humidity}%</div>
+              <div class="pill">Wind: ${wind} m/s</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    async function fetchWeatherByCity(city){
+      showLoading();
+      try{
+        const url = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(city)}&units=metric&appid=${API_KEY}`;
+        const res = await fetch(url);
+        if(!res.ok){
+          if(res.status === 404) throw new Error('City not found');
+          throw new Error('Network response was not ok (' + res.status + ')');
+        }
+        const data = await res.json();
+        renderWeather(data);
+      }catch(err){
+        showError(err.message);
+      }
+    }
+
+    async function fetchWeatherByCoords(lat, lon){
+      showLoading();
+      try{
+        const url = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=${API_KEY}`;
+        const res = await fetch(url);
+        if(!res.ok) throw new Error('Failed to fetch weather for your location ('+res.status+')');
+        const data = await res.json();
+        renderWeather(data);
+      }catch(err){
+        showError(err.message);
+      }
+    }
+
+    $btn.addEventListener('click', ()=>{
+      const city = $city.value.trim();
+      if(!city){ showError('Please enter a city name.'); return; }
+      fetchWeatherByCity(city);
+    });
+
+    $city.addEventListener('keydown', (e)=>{
+      if(e.key === 'Enter') $btn.click();
+    });
+
+    $geo.addEventListener('click', ()=>{
+      if(!navigator.geolocation){ showError('Geolocation is not supported by your browser.'); return; }
+      showLoading();
+      navigator.geolocation.getCurrentPosition(pos=>{
+        fetchWeatherByCoords(pos.coords.latitude, pos.coords.longitude);
+      }, err=>{
+        showError('Unable to get location: ' + err.message);
+      });
+    });
+  </script>
+</body>
+</html>
